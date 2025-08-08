@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Jumping Ball Runner</title>
+  <style>
+    :root{
+      --bg1:#8bd3ff; /* sky top */
+      --bg2:#c7a2ff; /* sky bottom */
+      --ui:#ffffffee;
+      --text:#1d1147;
+      --accent:#ff3cac; /* pink */
+      --accent2:#2bd9a3; /* teal */
+      --accent3:#ffd166; /* yellow */
+      --danger:#ff5d5d;
+    }
+    *{box-sizing:border-box}
+    html,body{
+      margin:0; padding:0;
+      height:100%; background: linear-gradient(180deg,var(--bg1),var(--bg2));
+      font-family: ui-rounded, system-ui, "Segoe UI", "Noto Sans Thai", "Tahoma", sans-serif;
+      color:var(--text);
+      overflow:hidden;
+    }
+    .wrap{
+      position:relative; width:100%; height:100%;
+      display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    }
+    header{
+      width:100%; padding:10px 16px; display:flex; align-items:center; justify-content:space-between;
+      backdrop-filter: blur(6px); background: linear-gradient(90deg,#ffffff88,#ffffff33);
+      border-bottom: 1px solid #ffffff55;
+    }
+    .title{
+      font-weight:900; letter-spacing:0.5px; font-size: clamp(18px,4vw,28px);
+      color:#421b9b; text-shadow: 0 2px 0 #ffffff80, 0 0 12px #ffffff55;
+    }
+    .controls{
+      display:flex; gap:8px; align-items:center;
+    }
+    .chip{
+      background: var(--ui); border-radius:999px; padding:6px 12px; font-weight:700;
+      box-shadow: 0 4px 12px #00000018, inset 0 -2px 0 #00000008;
+      display:flex; align-items:center; gap:8px; font-size:14px;
+    }
+    .btn{
+      appearance:none; border:none; cursor:pointer; border-radius:12px; font-weight:800;
+      padding:10px 14px; color:white; background: linear-gradient(135deg,var(--accent),#ff7eb3);
+      box-shadow: 0 8px 18px #ff3cac55, inset 0 -3px 0 #0000001a;
+      transition: transform .06s ease, filter .15s ease;
+    }
+    .btn:active{ transform: translateY(1px) scale(0.99); filter: brightness(0.95); }
+    .btn.alt{ background: linear-gradient(135deg,var(--accent2),#44f3c0); color:#0e2140;
+      box-shadow: 0 8px 18px #2bd9a355, inset 0 -3px 0 #00000010;
+    }
+    .hud{
+      position:absolute; top:62px; left:50%; transform:translateX(-50%);
+      display:flex; gap:12px; z-index:3; flex-wrap:wrap; align-items:center; justify-content:center;
+    }
+    .hud .chip{ font-size:16px; }
+    .board{
+      position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;
+    }
+    .panel{
+      pointer-events:auto;
+      background: linear-gradient(180deg,#ffffffee,#ffffffcc);
+      border:2px solid #ffffff; border-radius:16px; padding:18px 20px; text-align:center;
+      box-shadow: 0 18px 40px #00000025, inset 0 -4px 0 #00000010;
+      backdrop-filter: blur(6px);
+      max-width:min(92vw,520px);
+    }
+    .panel h1{ margin:0 0 8px; font-size:clamp(22px,6vw,34px); color:#341673;}
+    .panel p{ margin:6px 0; }
+    .panel .row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+    canvas{
+      width:100vw; height: calc(100vh - 64px); display:block;
+      touch-action: manipulation; background: transparent;
+    }
+    /* Floating tips */
+    .tip{
+      position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+      background:#ffffffbb; color:#2a2a2a; padding:6px 12px; border-radius:999px; font-weight:700;
+      box-shadow: 0 8px 18px #00000020;
+    }
+    /* Accessibility: reduce motion */
+    @media (prefers-reduced-motion: reduce){
+      .btn, .chip { transition:none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title">🎈 Jumping Ball Runner</div>
+      <div class="controls">
+        <div class="chip" id="speedChip">ความเร็ว: x1.0</div>
+        <button class="btn alt" id="soundBtn" aria-pressed="true" title="เปิด/ปิดเสียง">🔊 เสียง: เปิด</button>
+        <button class="btn" id="retryBtn" title="เริ่มใหม่ (R)">🔁 ลองอีกครั้ง</button>
+      </div>
+    </header>
+
+    <div class="hud">
+      <div class="chip">⭐ คะแนน: <span id="score">0</span></div>
+      <div class="chip">🏆 คะแนนสูงสุด: <span id="best">0</span></div>
+    </div>
+
+    <div class="board" id="board">
+      <div class="panel" id="panel">
+        <h1>วิ่ง กระโดด แล้วเอาชีวิตรอด!</h1>
+        <p>กด Space/↑ หรือแตะ/คลิก เพื่อกระโดดข้ามสิ่งกีดขวาง</p>
+        <p>ความเร็วจะเพิ่มขึ้นเรื่อยๆ — เก็บคะแนนให้ได้มากที่สุด ✨</p>
+        <div class="row">
+          <button class="btn alt" id="startBtn">▶️ เริ่มเล่น</button>
+          <button class="btn" id="howBtn">❓ วิธีเล่น</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tip" id="tip">กด Space หรือแตะเพื่อกระโดด</div>
+
+    <canvas id="game" role="img" aria-label="เกมวิ่งกระโดดตัวการ์ตูนบนพื้นหลังพารัลแลกซ์"></canvas>
+  </div>
+
+  <script>
+  ;(() => {
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const board = document.getElementById('board');
+    const panel = document.getElementById('panel');
+    const startBtn = document.getElementById('startBtn');
+    const howBtn = document.getElementById('howBtn');
+    const retryBtn = document.getElementById('retryBtn');
+    const tip = document.getElementById('tip');
+    const soundBtn = document.getElementById('soundBtn');
+    const speedChip = document.getElementById('speedChip');
+
+    // Hi-DPI Canvas
+    function fitCanvas(){
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const cssW = Math.floor(window.innerWidth);
+      const cssH = Math.floor(window.innerHeight - 64);
+      canvas.style.width = cssW + 'px';
+      canvas.style.height = cssH + 'px';
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    window.addEventListener('resize', fitCanvas, {passive:true});
+    fitCanvas();
+
+    // Game State
+    const STATE = { READY:'ready', PLAYING:'playing', OVER:'over' };
+    let state = STATE.READY;
+
+    // Player (cartoon ball)
+    const player = {
+      x: 120, y: 0, r: 26,
+      vy: 0, onGround: false,
+      baseColor: '#ff7eb3', // pink
+      eyeBlink: 0, faceMood: 'smile', // 'smile'|'o'|'dead'
+    };
+
+    // World
+    const world = {
+      groundY: 0,
+      gravity: 1800, // px/s^2
+      jumpV: -680,   // px/s
+      speed: 340,    // px/s
+      speedScale: 1,
+      elapsed: 0,
+      spawnTimer: 0,
+      spawnInterval: [0.9, 1.8], // seconds
+      score: 0,
+      best: 0,
+      passedCount: 0,
+    };
+
+    // Obstacles
+    const obstacles = [];
+
+    // Background parallax layers
+    const parallax = {
+      clouds: [],
+      hills: [],
+      ground: [],
+      stars: []
+    };
+
+    // Audio (Web Audio API)
+    let audioCtx = null;
+    let soundOn = true;
+    function ensureAudio(){
+      if(!audioCtx){
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone({type='sine', f1=300, f2=600, t=0.15, gain=0.2, curve='exp'}){
+      if(!soundOn) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f1, now);
+      if(curve==='exp' && f1>0 && f2>0){
+        o.frequency.exponentialRampToValueAtTime(f2, now + t);
+      }else{
+        o.frequency.linearRampToValueAtTime(f2, now + t);
+      }
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(gain, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + t);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now);
+      o.stop(now + t + 0.02);
+    }
+    function playNoise({t=0.2, gain=0.2}={}){
+      if(!soundOn) return;
+      ensureAudio();
+      const sampleRate = audioCtx.sampleRate;
+      const buffer = audioCtx.createBuffer(1, sampleRate * t, sampleRate);
+      const data = buffer.getChannelData(0);
+      for(let i=0;i<data.length;i++){
+        data[i] = (Math.random()*2-1) * (1 - i/data.length); // fade-out
+      }
+      const src = audioCtx.createBufferSource();
+      const g = audioCtx.createGain();
+      src.buffer = buffer;
+      g.gain.value = gain;
+      src.connect(g).connect(audioCtx.destination);
+      src.start();
+    }
+    const SFX = {
+      jump(){ // boing up
+        playTone({type:'sine', f1:280, f2:520, t:0.15, gain:0.18});
+        playTone({type:'triangle', f1:180, f2:360, t:0.12, gain:0.08});
+      },
+      score(){ // bling
+        playTone({type:'square', f1:700, f2:1100, t:0.08, gain:0.12});
+        setTimeout(()=>playTone({type:'square', f1:550, f2:900, t:0.08, gain:0.12}), 60);
+      },
+      crash(){ // wah + puff
+        playTone({type:'sawtooth', f1:500, f2:120, t:0.25, gain:0.2, curve:'lin'});
+        playNoise({t:0.18, gain:0.18});
+      },
+      click(){ playTone({type:'triangle', f1:400, f2:380, t:0.06, gain:0.08}); }
+    };
+
+    // UI events
+    function setSound(on){
+      soundOn = on;
+      soundBtn.textContent = on ? '🔊 เสียง: เปิด' : '🔇 เสียง: ปิด';
+      soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    soundBtn.addEventListener('click', () => { setSound(!soundOn); SFX.click(); });
+
+    retryBtn.addEventListener('click', () => { SFX.click(); if(state!==STATE.PLAYING) restart(); });
+
+    startBtn.addEventListener('click', () => { SFX.click(); startGame(); });
+    howBtn.addEventListener('click', () => {
+      SFX.click();
+      alert('วิธีเล่น:\n• กด Space/↑ หรือแตะ/คลิก เพื่อกระโดด\n• กระโดดข้ามสิ่งกีดขวางเพื่อเอาชีวิตรอดให้นานที่สุด\n• ความเร็วจะเพิ่มขึ้นเรื่อยๆ\n• ทำลายสถิติคะแนนสูงสุดของคุณ!');
+    });
+
+    // Input
+    let jumpQueued = false;
+    function handleJump(){
+      if(state === STATE.READY){
+        startGame();
+      } else if(state === STATE.PLAYING){
+        if(player.onGround){
+          player.vy = world.jumpV;
+          player.onGround = false;
+          player.faceMood = 'o';
+          SFX.jump();
+        } else {
+          // coyote time / tiny mid-air "hop"? keep it simple: ignore
+        }
+      } else if(state === STATE.OVER){
+        restart();
+      }
+    }
+    window.addEventListener('keydown', (e)=>{
+      if(['Space','ArrowUp','KeyW'].includes(e.code)){ e.preventDefault(); handleJump(); }
+      if(e.code==='KeyR'){ e.preventDefault(); restart(); }
+      if(e.code==='KeyM'){ e.preventDefault(); setSound(!soundOn); }
+    }, {passive:false});
+    canvas.addEventListener('pointerdown', (e)=>{ e.preventDefault(); handleJump(); }, {passive:false});
+
+    // High score
+    function loadBest(){
+      const v = Number(localStorage.getItem('jbr_highscore')||0);
+      world.best = isFinite(v) ? v : 0;
+      bestEl.textContent = world.best.toFixed(0);
+    }
+    function saveBest(){
+      localStorage.setItem('jbr_highscore', String(world.best|0));
+    }
+    loadBest();
+
+    // Init parallax
+    function initParallax(){
+      parallax.clouds.length = 0;
+      parallax.hills.length = 0;
+      parallax.ground.length = 0;
+      parallax.stars.length = 0;
+      const W = canvas.clientWidth, H = canvas.clientHeight;
+
+      // Stars (sparkles)
+      for(let i=0;i<20;i++){
+        parallax.stars.push({
+          x: Math.random()*W, y: Math.random()*H*0.55,
+          r: Math.random()*1.2+0.4, tw: Math.random()*Math.PI*2
+        });
+      }
+
+      // Clouds
+      const cloudCount = 8;
+      for(let i=0;i<cloudCount;i++){
+        parallax.clouds.push({
+          x: Math.random()*W, y: Math.random()*H*0.35 + 10,
+          w: 60+Math.random()*120, h: 22+Math.random()*18,
+          speed: 20 + Math.random()*30,
+          tint: `rgba(255,255,255,${0.65+Math.random()*0.25})`
+        });
+      }
+
+      // Hills (simple rounded)
+      const hillCount = 6;
+      for(let i=0;i<hillCount;i++){
+        parallax.hills.push({
+          x: Math.random()*W, w: 160+Math.random()*200,
+          h: 60+Math.random()*80, speed: 60+Math.random()*50,
+          color: i%2===0 ? '#7fe6c4' : '#a7f2d8'
+        });
+      }
+
+      // Ground stripes
+      const segCount = 14;
+      for(let i=0;i<segCount;i++){
+        parallax.ground.push({
+          x: (i/segCount)*W, w: W/segCount+6,
+          h: 10+ (i%2)*8,
+          speed: 220,
+          color: i%2 ? '#ffd166' : '#ff9a8b'
+        });
+      }
+    }
+
+    // Reset & Start
+    function resetWorld(){
+      world.groundY = Math.floor(canvas.clientHeight * 0.78);
+      world.gravity = 1800;
+      world.jumpV = -680;
+      world.speed = 340;
+      world.speedScale = 1;
+      world.elapsed = 0;
+      world.spawnTimer = 0;
+      world.spawnInterval = [0.9, 1.8];
+      world.score = 0;
+      world.passedCount = 0;
+
+      player.x = Math.floor(canvas.clientWidth * 0.16);
+      player.y = world.groundY - player.r;
+      player.vy = 0;
+      player.onGround = true;
+      player.eyeBlink = 0;
+      player.faceMood = 'smile';
+
+      obstacles.length = 0;
+      initParallax();
+      speedChip.textContent = `ความเร็ว: x${world.speedScale.toFixed(1)}`;
+      scoreEl.textContent = '0';
+    }
+
+    function startGame(){
+      state = STATE.PLAYING;
+      board.style.display = 'none';
+      tip.style.opacity = '0';
+      resetWorld();
+      loopStart = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function gameOver(){
+      if(state!==STATE.PLAYING) return;
+      state = STATE.OVER;
+      player.faceMood = 'dead';
+      SFX.crash();
+      // Update best
+      if(world.score > world.best){
+        world.best = Math.floor(world.score);
+        saveBest();
+      }
+      bestEl.textContent = world.best.toFixed(0);
+      // Show panel
+      showOverPanel();
+    }
+
+    function restart(){
+      hidePanel();
+      startGame();
+    }
+
+    function showOverPanel(){
+      panel.innerHTML = `
+        <h1>อุ๊บส์! ชนเข้าแล้ว 💥</h1>
+        <p>คะแนนของคุณ: <b style="color:${'var(--accent)'}">${Math.floor(world.score)}</b></p>
+        <p>คะแนนสูงสุด: <b style="color:${'var(--accent2)'}">${Math.floor(world.best)}</b></p>
+        <div class="row">
+          <button class="btn alt" id="againBtn">🔁 ลองอีกครั้ง</button>
+          <button class="btn" id="shareBtn">📣 อวดคะแนน</button>
+        </div>
+        <p style="margin-top:8px;font-size:14px;color:#444">กด R เพื่อเริ่มใหม่ • กด M เพื่อปิด/เปิดเสียง</p>
+      `;
+      board.style.display = 'flex';
+      const againBtn = document.getElementById('againBtn');
+      const shareBtn = document.getElementById('shareBtn');
+      againBtn.addEventListener('click', ()=>{ SFX.click(); restart(); });
+      shareBtn.addEventListener('click', ()=>{
+        SFX.click();
+        const txt = `ฉันได้ ${Math.floor(world.score)} คะแนนใน Jumping Ball Runner! 🏆`;
+        if(navigator.share){ navigator.share({title:'Jumping Ball Runner', text:txt}); }
+        else { navigator.clipboard.writeText(txt); alert('คัดลอกข้อความไปยังคลิปบอร์ดแล้ว!'); }
+      });
+    }
+    function hidePanel(){
+      board.style.display = 'none';
+    }
+
+    // Obstacle generation
+    function spawnObstacle(){
+      const W = canvas.clientWidth;
+      const type = Math.random() < 0.55 ? 'box' : 'spike';
+      const w = type==='box' ? (36 + Math.random()*18) : (28 + Math.random()*16);
+      const h = type==='box' ? (40 + Math.random()*28) : (34 + Math.random()*22);
+      const gapBoost = Math.random() < 0.25 ? 1.4 : 1.0;
+      obstacles.push({
+        type,
+        x: W + 20,
+        y: world.groundY - h,
+        w, h,
+        scored:false,
+        color: type==='box' ? (Math.random()<0.5 ? '#6ef3d6' : '#ffcf6b') : '#7f78ff',
+        gapAfter: (Math.random()*90 + 140) * gapBoost
+      });
+    }
+
+    // Collision: circle vs rect
+    function circleRectCollide(cx,cy,r, rx,ry,rw,rh){
+      const nx = Math.max(rx, Math.min(cx, rx+rw));
+      const ny = Math.max(ry, Math.min(cy, ry+rh));
+      const dx = cx - nx, dy = cy - ny;
+      return (dx*dx + dy*dy) <= r*r;
+    }
+
+    // Update loop
+    let loopStart = performance.now();
+    function loop(now){
+      if(state !== STATE.PLAYING) return;
+      const dt = Math.min(1/30, (now - loopStart) / 1000);
+      loopStart = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function update(dt){
+      world.elapsed += dt;
+
+      // Increase speed scale over time
+      const inc = 1 + world.elapsed * 0.04; // gentle ramp
+      world.speedScale = Math.min(3.2, inc);
+      speedChip.textContent = `ความเร็ว: x${world.speedScale.toFixed(1)}`;
+
+      // Player physics
+      player.vy += world.gravity * dt;
+      player.y += player.vy * dt;
+      const groundTop = world.groundY - player.r;
+      if(player.y >= groundTop){
+        player.y = groundTop;
+        if(!player.onGround){
+          player.onGround = true;
+          player.faceMood = 'smile';
+        }
+        player.vy = 0;
+      }
+
+      // Spawn obstacles
+      world.spawnTimer -= dt * world.speedScale;
+      if(world.spawnTimer <= 0){
+        spawnObstacle();
+        const [minI, maxI] = world.spawnInterval;
+        const next = (minI + Math.random()*(maxI-minI)) / world.speedScale;
+        world.spawnTimer = next;
+      }
+
+      // Move obstacles
+      const spd = world.speed * world.speedScale;
+      for(const ob of obstacles){
+        ob.x -= spd * dt;
+      }
+
+      // Scoring when passed
+      for(const ob of obstacles){
+        if(!ob.scored && ob.x + ob.w < player.x - player.r){
+          ob.scored = true;
+          world.score += 10;
+          world.passedCount++;
+          SFX.score();
+        }
+      }
+
+      // Cleanup off-screen
+      while(obstacles.length && obstacles[0].x + obstacles[0].w < -50){
+        obstacles.shift();
+      }
+
+      // Passive score by time survived
+      world.score += dt * (2.5 * world.speedScale);
+      scoreEl.textContent = Math.floor(world.score).toString();
+
+      // Collisions
+      for(const ob of obstacles){
+        if(circleRectCollide(player.x, player.y, player.r, ob.x, ob.y, ob.w, ob.h)){
+          gameOver();
+          break;
+        }
+      }
+
+      // Animate blink
+      player.eyeBlink += dt;
+      if(player.eyeBlink > 3.2){ player.eyeBlink = 0; }
+    }
+
+    // Drawing
+    function draw(){
+      const W = canvas.clientWidth, H = canvas.clientHeight;
+      ctx.clearRect(0,0,W,H);
+
+      // Sky gradient
+      const sky = ctx.createLinearGradient(0,0,0,H);
+      sky.addColorStop(0, '#8bd3ff');
+      sky.addColorStop(1, '#c7a2ff');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0,0,W,H);
+
+      // Stars twinkle
+      for(const s of parallax.stars){
+        const tw = (Math.sin(performance.now()/700 + s.tw)*0.5+0.5)*0.7 + 0.2;
+        ctx.fillStyle = `rgba(255,255,255,${tw.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // Clouds layer
+      for(const c of parallax.clouds){
+        c.x -= (10 + c.speed * 0.2 * world.speedScale) * 0.016; // decouple from dt for smoothness
+        if(c.x < -c.w-60){ c.x = W + Math.random()*120; c.y = Math.random()*H*0.35 + 10; }
+        drawCloud(c.x, c.y, c.w, c.h, c.tint);
+      }
+
+      // Hills layer
+      for(const h of parallax.hills){
+        h.x -= (world.speed * 0.25 * world.speedScale) * 0.016;
+        if(h.x < -h.w){ h.x = W + Math.random()*120; h.h = 60+Math.random()*80; h.w = 160+Math.random()*200; }
+        drawHill(h.x, world.groundY, h.w, h.h, h.color);
+      }
+
+      // Ground base
+      ctx.fillStyle = '#5bd1b5';
+      ctx.fillRect(0, world.groundY, W, H - world.groundY);
+      // Ground stripes (near)
+      for(const g of parallax.ground){
+        g.x -= (world.speed * 0.95 * world.speedScale) * 0.016;
+        if(g.x < -g.w){ g.x += W + g.w; }
+        ctx.fillStyle = g.color;
+        ctx.fillRect(g.x, world.groundY + 8, g.w, g.h);
+      }
+
+      // Draw obstacles
+      for(const ob of obstacles){
+        if(ob.type === 'box'){
+          drawBoxObstacle(ob);
+        }else{
+          drawSpikeObstacle(ob);
+        }
+      }
+
+      // Draw player
+      drawPlayer();
+
+      // Foreground flare
+      const grd = ctx.createLinearGradient(0, world.groundY-120, 0, world.groundY);
+      grd.addColorStop(0, 'rgba(255,255,255,0.25)');
+      grd.addColorStop(1, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, world.groundY-120, W, 120);
+    }
+
+    function drawCloud(x,y,w,h, tint){
+      ctx.fillStyle = tint;
+      const r = h/2;
+      ctx.beginPath();
+      ctx.arc(x, y, r, Math.PI*0.5, Math.PI*1.5);
+      ctx.arc(x + r, y - r, r, Math.PI, Math.PI*2);
+      ctx.arc(x + r*2, y, r, Math.PI*1.5, Math.PI*0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + r*1.2, y - r*1.1, r*0.9, 0, Math.PI*2);
+      ctx.arc(x + r*1.9, y - r*0.7, r*0.7, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    function drawHill(x, groundY, w, h, color){
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, groundY);
+      ctx.quadraticCurveTo(x + w*0.5, groundY - h, x + w, groundY);
+      ctx.lineTo(x + w, groundY + 60);
+      ctx.lineTo(x, groundY + 60);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function drawBoxObstacle(ob){
+      const r = 8;
+      // body
+      ctx.fillStyle = ob.color;
+      roundRect(ctx, ob.x, ob.y, ob.w, ob.h, r);
+      ctx.fill();
+      // face
+      ctx.fillStyle = '#2a2a2a';
+      const cx = ob.x + ob.w/2;
+      const cy = ob.y + ob.h*0.45;
+      ctx.beginPath();
+      ctx.arc(cx - ob.w*0.18, cy, 3, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx + ob.w*0.18, cy, 3, 0, Math.PI*2); ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#2a2a2a';
+      ctx.beginPath();
+      ctx.arc(cx, cy+6, 10, Math.PI*0.1, Math.PI*0.9);
+      ctx.stroke();
+      // shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.1)';
+      roundRect(ctx, ob.x+2, ob.y+ob.h-6, ob.w-4, 6, 3); ctx.fill();
+    }
+
+    function drawSpikeObstacle(ob){
+      ctx.fillStyle = ob.color;
+      ctx.beginPath();
+      const spikes = Math.max(2, Math.floor(ob.w/10));
+      const baseY = ob.y + ob.h;
+      for(let i=0;i<spikes;i++){
+        const bx = ob.x + i*(ob.w/spikes);
+        ctx.moveTo(bx, baseY);
+        ctx.lineTo(bx + (ob.w/spikes)/2, ob.y);
+        ctx.lineTo(bx + (ob.w/spikes), baseY);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // eyes on middle spike (cute)
+      ctx.fillStyle = '#2a2a2a';
+      ctx.beginPath(); ctx.arc(ob.x + ob.w*0.45, ob.y + ob.h*0.35, 2.6, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ob.x + ob.w*0.56, ob.y + ob.h*0.35, 2.6, 0, Math.PI*2); ctx.fill();
+    }
+
+    function drawPlayer(){
+      const t = performance.now()/1000;
+      const bob = player.onGround ? Math.sin(t*12) * 1.5 : 0;
+      const px = player.x;
+      const py = player.y + bob;
+
+      // Body
+      const grd = ctx.createRadialGradient(px-10, py-10, 8, px, py, player.r+6);
+      grd.addColorStop(0, '#ffd3e5');
+      grd.addColorStop(0.2, player.baseColor);
+      grd.addColorStop(1, '#ff3cac');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(px, py, player.r, 0, Math.PI*2);
+      ctx.fill();
+
+      // Gloss
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(px - player.r*0.35, py - player.r*0.35, player.r*0.35, player.r*0.22, -0.7, 0, Math.PI*2);
+      ctx.fill();
+
+      // Face
+      if(player.faceMood === 'dead'){
+        ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 3; ctx.lineCap='round';
+        // X eyes
+        ctx.beginPath();
+        ctx.moveTo(px - 10, py - 6); ctx.lineTo(px - 4, py - 12);
+        ctx.moveTo(px - 4, py - 6); ctx.lineTo(px - 10, py - 12);
+        ctx.moveTo(px + 10, py - 6); ctx.lineTo(px + 4, py - 12);
+        ctx.moveTo(px + 4, py - 6); ctx.lineTo(px + 10, py - 12);
+        ctx.stroke();
+        // mouth
+        ctx.beginPath();
+        ctx.arc(px, py+6, 8, 0, Math.PI, true);
+        ctx.stroke();
+      } else {
+        const blink = (player.eyeBlink>3.0) ? 0.1 : 1.0;
+        ctx.fillStyle = '#2a2a2a';
+        // eyes
+        ctx.beginPath(); ctx.ellipse(px - 9, py - 8, 3, 3*blink, 0, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(px + 9, py - 8, 3, 3*blink, 0, 0, Math.PI*2); ctx.fill();
+        // mouth
+        ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 2.7;
+        ctx.beginPath();
+        if(player.faceMood === 'o'){
+          ctx.ellipse(px, py+4, 4, 5, 0, 0, Math.PI*2); // surprised
+        }else{
+          ctx.arc(px, py+4, 8, Math.PI*0.1, Math.PI*0.9); // smile
+        }
+        ctx.stroke();
+        // rosy cheeks
+        ctx.fillStyle = 'rgba(255,120,160,0.35)';
+        ctx.beginPath(); ctx.arc(px - 15, py - 2, 4, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + 15, py - 2, 4, 0, Math.PI*2); ctx.fill();
+      }
+
+      // Shadow
+      const shw = player.r*1.4;
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.beginPath();
+      ctx.ellipse(px, world.groundY + 2, shw, 8, 0, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    function roundRect(c, x,y,w,h,r){
+      const rr = Math.min(r, w/2, h/2);
+      c.beginPath();
+      c.moveTo(x+rr, y);
+      c.arcTo(x+w, y, x+w, y+h, rr);
+      c.arcTo(x+w, y+h, x, y+h, rr);
+      c.arcTo(x, y+h, x, y, rr);
+      c.arcTo(x, y, x+w, y, rr);
+      c.closePath();
+    }
+
+    // Show initial panel
+    function showReady(){
+      panel.innerHTML = `
+        <h1>Jumping Ball Runner 🏃‍♂️💨</h1>
+        <p>เป้าหมาย: <b>กระโดดข้ามสิ่งกีดขวาง</b> เพื่อเอาชีวิตรอดให้นานที่สุด</p>
+        <p>คุณสมบัติ: เพิ่มความเร็ว • คะแนนสูงสุด • ลองอีกครั้ง • เสียงตลก</p>
+        <div class="row">
+          <button class="btn alt" id="startBtn2">▶️ เริ่มเล่น</button>
+          <button class="btn" id="howBtn2">❓ วิธีเล่น</button>
+        </div>`;
+      board.style.display = 'flex';
+      document.getElementById('startBtn2').addEventListener('click', ()=>{ SFX.click(); startGame(); });
+      document.getElementById('howBtn2').addEventListener('click', ()=>{
+        SFX.click();
+        alert('• กด Space/↑ หรือแตะ/คลิก เพื่อกระโดด\n• หลีกเลี่ยงสิ่งกีดขวาง\n• ความเร็วจะเพิ่มขึ้นเรื่อยๆ ตามเวลา\n• เก็บคะแนนเพื่อทำลายสถิติ!');
+      });
+    }
+
+    // Bootstrap
+    resetWorld(); // set initial positions
+    showReady();
+
+  })();
+  </script>
+</body>
+</html>
